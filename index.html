@@ -5,13 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     
     <!-- SEO Meta Tags -->
-    <title>PromptFolio - AI Prompt Manager</title>
-    <meta name="description" content="A professional tool for prompt engineering." />
-    <meta name="keywords" content="prompt engineering, AI prompts, Gemini API, prompt manager, prompt versioning, LLM tools" />
+    <title>PromptFolio - Curated AI Prompts Library & Prompt Engineering System</title>
+    <meta name="description" content="Discover, manage, version, and optimize battle-tested AI prompts for Gemini, GPT-4, Claude, and Midjourney. Professional prompt engineering portfolio and library." />
+    <meta name="keywords" content="prompt engineering, AI prompts, Gemini prompts, ChatGPT prompts, Claude prompts, prompt library, prompt manager, prompt versioning, LLM tools, generative AI, AI prompt portfolio" />
     <meta name="author" content="PromptFolio" />
-    <meta name="robots" content="index, follow" />
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
+    <meta name="bingbot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1" />
     <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
     <meta name="theme-color" content="#09090b" media="(prefers-color-scheme: dark)" />
+
+    <!-- Generative Engine Optimization (GEO) & Machine-readable Discovery -->
+    <link rel="alternate" type="text/markdown" title="LLMs.txt" href="/llms.txt" />
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml" />
     
     <!-- Performance Optimizations -->
     <link rel="preconnect" href="https://wsrv.nl" crossorigin />
@@ -22,9 +28,55 @@
     
     <!-- Open Graph -->
     <meta property="og:type" content="website" />
-    <meta property="og:title" content="PromptFolio - AI Prompt Manager" />
-    <meta property="og:description" content="Professional AI Prompt Management System for developers and prompt engineers." />
+    <meta property="og:title" content="PromptFolio - Curated AI Prompts Library & Prompt Engineering System" />
+    <meta property="og:description" content="Discover, manage, version, and optimize battle-tested AI prompts for Gemini, GPT-4, Claude, and Midjourney." />
     <meta property="og:site_name" content="PromptFolio" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:image" content="/favicon.svg" />
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="summary" />
+    <meta name="twitter:title" content="PromptFolio - Curated AI Prompts Library" />
+    <meta name="twitter:description" content="Discover, manage, version, and optimize battle-tested AI prompts for Gemini, GPT-4, Claude, and Midjourney." />
+    <meta name="twitter:image" content="/favicon.svg" />
+
+    <!-- Structured Data (JSON-LD) for SEO & GEO -->
+    <script type="application/ld+json">
+    {
+      "@context": "https://schema.org",
+      "@graph": [
+        {
+          "@type": "WebSite",
+          "@id": "https://promptfolio.pages.dev/#website",
+          "url": "https://promptfolio.pages.dev/",
+          "name": "PromptFolio",
+          "description": "Professional AI Prompt Management System and Curated Prompt Library.",
+          "inLanguage": "en-US",
+          "potentialAction": {
+            "@type": "SearchAction",
+            "target": {
+              "@type": "EntryPoint",
+              "urlTemplate": "https://promptfolio.pages.dev/?search={search_term_string}"
+            },
+            "query-input": "required name=search_term_string"
+          }
+        },
+        {
+          "@type": "SoftwareApplication",
+          "@id": "https://promptfolio.pages.dev/#software",
+          "name": "PromptFolio",
+          "applicationCategory": "DeveloperApplication",
+          "operatingSystem": "All",
+          "offers": {
+            "@type": "Offer",
+            "price": "0",
+            "priceCurrency": "USD"
+          },
+          "description": "A curated AI prompt library with versioning, categorization, and AI-assisted prompt optimization."
+        }
+      ]
+    }
+    </script>
 
     <!-- Theme Initialization Script (Prevents FOUC) -->
     <script>

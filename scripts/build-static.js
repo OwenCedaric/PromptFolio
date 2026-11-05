@@ -71,19 +71,82 @@ const tokenize = (text) => {
 
 // --- Templates ---
 
-const HEAD_TEMPLATE = (title, description, canonicalUrl) => `
-<!DOCTYPE html>
+const HEAD_TEMPLATE = (optsOrTitle, maybeDesc, maybeCanonical) => {
+    let opts = {};
+    if (typeof optsOrTitle === 'object' && optsOrTitle !== null) {
+        opts = optsOrTitle;
+    } else {
+        opts = {
+            title: optsOrTitle,
+            description: maybeDesc,
+            canonicalUrl: maybeCanonical
+        };
+    }
+    const {
+        title = 'PromptFolio',
+        description = 'Discover, manage, version, and optimize battle-tested AI prompts for Gemini, GPT-4, Claude, and Midjourney.',
+        canonicalUrl = '',
+        ogType = 'website',
+        ogImage = '',
+        keywords = '',
+        author = '',
+        datePublished = '',
+        dateModified = '',
+        jsonLd = null
+    } = opts;
+
+    const fullTitle = title && title.includes('PromptFolio') ? title : `${title || 'PromptFolio'} | PromptFolio`;
+    const cleanDesc = (description || 'PromptFolio - Curated AI Prompt Engineering Library').replace(/"/g, '&quot;').replace(/\s+/g, ' ').trim();
+    const cleanAuthor = (author || 'PromptFolio').replace(/"/g, '&quot;');
+    const imageTag = ogImage 
+        ? `<meta property="og:image" content="${ogImage}">\n    <meta name="twitter:image" content="${ogImage}">` 
+        : `<meta property="og:image" content="${SITE_URL}/favicon.svg">\n    <meta name="twitter:image" content="${SITE_URL}/favicon.svg">`;
+
+    return `<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>${title} | PromptFolio</title>
-    <meta name="description" content="${description || 'PromptFolio - AI Prompt Collection'}">
+    <title>${fullTitle}</title>
+    <meta name="description" content="${cleanDesc}">
+    ${keywords ? `<meta name="keywords" content="${keywords.replace(/"/g, '&quot;')}">` : '<meta name="keywords" content="prompt engineering, AI prompts, Gemini prompts, ChatGPT prompts, Claude prompts, prompt library, prompt manager">'}
+    <meta name="author" content="${cleanAuthor}">
+    <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <meta name="googlebot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+    <meta name="bingbot" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
     ${canonicalUrl ? `<link rel="canonical" href="${canonicalUrl}" />` : ''}
+
+    <!-- Open Graph (SEO / Social) -->
+    <meta property="og:type" content="${ogType}">
+    <meta property="og:title" content="${fullTitle.replace(/"/g, '&quot;')}">
+    <meta property="og:description" content="${cleanDesc}">
+    ${canonicalUrl ? `<meta property="og:url" content="${canonicalUrl}">` : ''}
+    <meta property="og:site_name" content="PromptFolio">
+    <meta property="og:locale" content="en_US">
+    ${imageTag}
+    ${datePublished ? `<meta property="article:published_time" content="${datePublished}">` : ''}
+    ${dateModified ? `<meta property="article:modified_time" content="${dateModified}">` : ''}
+
+    <!-- Twitter Card -->
+    <meta name="twitter:card" content="${ogImage ? 'summary_large_image' : 'summary'}">
+    <meta name="twitter:title" content="${fullTitle.replace(/"/g, '&quot;')}">
+    <meta name="twitter:description" content="${cleanDesc}">
+
+    <!-- Generative Engine Optimization (GEO) & Machine-readable Discovery -->
+    <link rel="alternate" type="text/markdown" title="LLMs.txt" href="/llms.txt">
+    <link rel="sitemap" type="application/xml" title="Sitemap" href="/sitemap.xml">
+    ${cleanAuthor ? `<meta name="citation_author" content="${cleanAuthor}">` : ''}
+    ${title ? `<meta name="citation_title" content="${title.replace(/"/g, '&quot;')}">` : ''}
+    ${datePublished ? `<meta name="citation_publication_date" content="${datePublished}">` : ''}
+    ${dateModified ? `<meta name="citation_online_date" content="${dateModified}">` : ''}
+
+    <!-- Structured Data (JSON-LD) for Search & AI Engines -->
+    ${jsonLd ? `<script type="application/ld+json">${typeof jsonLd === 'string' ? jsonLd : JSON.stringify(jsonLd)}</script>` : ''}
+
     <link href="/style.css" rel="stylesheet">
     <link href="/fonts.css" rel="stylesheet">
     <link href="https://cdn.jsdelivr.net/npm/remixicon@4.8.0/fonts/remixicon.css" rel="stylesheet">
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg">
     <style>
         body { font-family: 'Inter', sans-serif; }
         h1, h2, h3, .serif { font-family: 'Inter', sans-serif; }
@@ -111,6 +174,7 @@ const HEAD_TEMPLATE = (title, description, canonicalUrl) => `
 </head>
 <body class="bg-zinc-50 text-zinc-900 dark:bg-zinc-950 dark:text-zinc-100 antialiased selection:bg-zinc-900 selection:text-white dark:selection:bg-zinc-100 dark:selection:text-zinc-900 font-sans transition-colors duration-300 overflow-hidden h-dvh w-full scrollbar-hide">
 `;
+};
 
 function renderSidebar(currentView, selectedCategory, categories) {
     // Exact copy of structure from previous step
@@ -540,7 +604,38 @@ function generateGridPage(title, items, type, name, outputSubDir) {
                 <div id="search-results-grid" class="hidden grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-4 gap-6 mb-8 mt-4"></div>
             </div>`;
 
-        const fullHtml = HEAD_TEMPLATE(title, '', '') + renderLayout(contentHtml, sidebarHtml, title);
+        let canonicalUrl = `${SITE_URL}/`;
+        if (type === 'index' && page > 1) canonicalUrl = `${SITE_URL}/page/${page}.html`;
+        else if (type === 'category') canonicalUrl = `${SITE_URL}/category/${toUrlPath(name)}/${page > 1 ? `${page}.html` : ''}`;
+        else if (type === 'favorites') canonicalUrl = `${SITE_URL}/favorites/${page > 1 ? `${page}.html` : ''}`;
+        else if (type === 'tag') canonicalUrl = `${SITE_URL}/tag/${toUrlPath(name)}/${page > 1 ? `${page}.html` : ''}`;
+        else if (type === 'author') canonicalUrl = `${SITE_URL}/author/${toUrlPath(name)}/${page > 1 ? `${page}.html` : ''}`;
+
+        const pageDesc = type === 'index'
+            ? 'Discover, manage, version, and optimize battle-tested AI prompts for Gemini, GPT-4, Claude, and Midjourney.'
+            : `Browse curated ${title} AI prompts in PromptFolio. High-quality templates and workflows for LLMs.`;
+
+        const jsonLd = {
+            "@context": "https://schema.org",
+            "@type": "CollectionPage",
+            "name": title,
+            "description": pageDesc,
+            "url": canonicalUrl,
+            "isPartOf": {
+                "@type": "WebSite",
+                "name": "PromptFolio",
+                "url": SITE_URL
+            }
+        };
+
+        const fullHtml = HEAD_TEMPLATE({
+            title,
+            description: pageDesc,
+            canonicalUrl,
+            ogType: 'website',
+            keywords: `prompt engineering, AI prompts, ${title}, LLM tools`,
+            jsonLd
+        }) + renderLayout(contentHtml, sidebarHtml, title);
         let filename = (type === 'index' && page > 1) ? `page/${page}.html` : (page === 1 ? 'index.html' : `${page}.html`);
         let writePath = (type === 'index' && page > 1) ? path.join(DIST_DIR, filename) : path.join(outputSubDir, filename);
         fs.writeFileSync(writePath, fullHtml);
@@ -585,7 +680,21 @@ for (let p = 1; p <= totalTopicPages; p++) {
     const pageTopics = topicsList.slice(start, start + ITEMS_PER_TOPIC_PAGE);
     const contentHtml = renderTopicGrid(pageTopics, p, totalTopicPages);
     const sidebarHtml = renderSidebar('topics', 'All', allCategories);
-    const fullHtml = HEAD_TEMPLATE('Topics', 'All Topics', '') + renderLayout(contentHtml, sidebarHtml, 'Topics');
+    const canonicalUrl = p === 1 ? `${SITE_URL}/topics/` : `${SITE_URL}/topics/${p}.html`;
+    const fullHtml = HEAD_TEMPLATE({
+        title: p === 1 ? 'Topics' : `Topics (Page ${p})`,
+        description: 'Explore curated thematic prompt collections and workflows in PromptFolio.',
+        canonicalUrl,
+        ogType: 'website',
+        keywords: 'prompt topics, curated AI collections, prompt workflows',
+        jsonLd: {
+            "@context": "https://schema.org",
+            "@type": "CollectionPage",
+            "name": "Prompt Topics",
+            "description": "Thematic prompt collections",
+            "url": canonicalUrl
+        }
+    }) + renderLayout(contentHtml, sidebarHtml, 'Topics');
     const fname = p === 1 ? 'index.html' : `${p}.html`;
     fs.writeFileSync(path.join(topicDirOut, fname), fullHtml);
 }
@@ -594,9 +703,25 @@ for (let p = 1; p <= totalTopicPages; p++) {
 console.log('Gen Topic Details...');
 topicsList.forEach(t => {
     const topicPrompts = prompts.filter(p => p.topic === t.name);
-    // Magazine layouts use their own full screen layout, no sidebar
+    const coverImage = topicPrompts.find(p => p.imageUrl)?.imageUrl || '';
+    const canonicalUrl = `${SITE_URL}/topic/${toSlug(t.name)}/`;
     const magazineHtml = renderTopicMagazineMode(t.name, topicPrompts);
-    const fullHtml = HEAD_TEMPLATE(t.name, `Topic: ${t.name}`, '') + magazineHtml + '</body></html>';
+    const fullHtml = HEAD_TEMPLATE({
+        title: t.name,
+        description: `A curated collection of ${topicPrompts.length} high-quality prompts in ${t.name}.`,
+        canonicalUrl,
+        ogType: 'website',
+        ogImage: coverImage ? getOptimizedImageUrl(coverImage, 1200) : '',
+        keywords: `${t.name}, prompt collection, AI prompts`,
+        jsonLd: {
+            "@context": "https://schema.org",
+            "@type": "CollectionPage",
+            "name": t.name,
+            "description": `Curated prompt collection: ${t.name}`,
+            "url": canonicalUrl,
+            "numberOfItems": topicPrompts.length
+        }
+    }) + magazineHtml + '</body></html>';
     const tDir = path.join(DIST_DIR, 'topic', toSlug(t.name));
     if (!fs.existsSync(tDir)) fs.mkdirSync(tDir, { recursive: true });
     fs.writeFileSync(path.join(tDir, 'index.html'), fullHtml);
@@ -673,7 +798,53 @@ prompts.forEach(p => {
        </nav>
     </div>`;
 
-    const fullHtml = HEAD_TEMPLATE(p.title, p.description, '') + renderLayout(detailContent, sidebarHtml, p.title);
+    const datePublished = (p.versions && p.versions.length > 0 && p.versions[0].createdAt)
+        ? new Date(p.versions[0].createdAt).toISOString()
+        : (p.updatedAt ? new Date(p.updatedAt).toISOString() : new Date().toISOString());
+    const dateModified = p.updatedAt ? new Date(p.updatedAt).toISOString() : datePublished;
+    const isCoding = p.category === 'Coding';
+    const canonicalUrl = `${SITE_URL}/p/${p.id}.html`;
+    const optimizedImg = p.imageUrl ? getOptimizedImageUrl(p.imageUrl, 1200) : '';
+
+    const breadcrumbSchema = {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      "itemListElement": [
+        { "@type": "ListItem", "position": 1, "name": "Library", "item": SITE_URL },
+        { "@type": "ListItem", "position": 2, "name": p.category, "item": `${SITE_URL}/category/${toUrlPath(p.category)}/` },
+        ...(p.topic ? [{ "@type": "ListItem", "position": 3, "name": p.topic, "item": `${SITE_URL}/topic/${toUrlPath(p.topic)}/` }] : []),
+        { "@type": "ListItem", "position": p.topic ? 4 : 3, "name": p.title, "item": canonicalUrl }
+      ]
+    };
+
+    const workSchema = {
+      "@context": "https://schema.org",
+      "@type": isCoding ? "TechArticle" : "CreativeWork",
+      "headline": p.title,
+      "name": p.title,
+      "description": p.description || `AI prompt template for ${p.category}`,
+      ...(optimizedImg ? { "image": [optimizedImg] } : {}),
+      "datePublished": datePublished,
+      "dateModified": dateModified,
+      "license": p.copyright || "CC-BY-NC",
+      "author": p.author ? { "@type": "Person", "name": p.author } : { "@type": "Organization", "name": "PromptFolio", "url": SITE_URL },
+      "keywords": (p.tags || []).join(', '),
+      "genre": p.category,
+      "mainEntityOfPage": { "@type": "WebPage", "@id": canonicalUrl }
+    };
+
+    const fullHtml = HEAD_TEMPLATE({
+        title: p.title,
+        description: p.description || `A comprehensive ${p.category} prompt for AI models.`,
+        canonicalUrl,
+        ogType: 'article',
+        ogImage: optimizedImg,
+        keywords: (p.tags || []).concat([p.category, p.topic || '']).filter(Boolean).join(', '),
+        author: p.author || 'PromptFolio',
+        datePublished,
+        dateModified,
+        jsonLd: [breadcrumbSchema, workSchema]
+    }) + renderLayout(detailContent, sidebarHtml, p.title);
     fs.writeFileSync(path.join(DIST_DIR, `p/${p.id}.html`), fullHtml);
 });
 
@@ -742,7 +913,64 @@ const sitemaps = [
     `${SITE_URL}/sitemaps/sitemap-pages.xml`
 ];
 fs.writeFileSync(path.join(DIST_DIR, 'sitemap.xml'), createIndex(sitemaps));
-fs.writeFileSync(path.join(DIST_DIR, 'robots.txt'), `User-agent: *\nAllow: /\nSitemap: ${SITE_URL}/sitemap.xml`);
+
+// Copy LLMs.txt for Generative Engine Optimization (GEO)
+const llmsTxtSrc = path.join(__dirname, '../public/llms.txt');
+if (fs.existsSync(llmsTxtSrc)) {
+    fs.copyFileSync(llmsTxtSrc, path.join(DIST_DIR, 'llms.txt'));
+    const wellKnownDir = path.join(DIST_DIR, '.well-known');
+    if (!fs.existsSync(wellKnownDir)) fs.mkdirSync(wellKnownDir, { recursive: true });
+    fs.copyFileSync(llmsTxtSrc, path.join(wellKnownDir, 'llms.txt'));
+}
+
+// Robots.txt with SEO & GEO (AI Search Engine) Directives
+const robotsTxt = `# Search Engine Optimization (SEO) & AI Generative Engine Optimization (GEO)
+User-agent: *
+Allow: /
+Allow: /llms.txt
+Allow: /.well-known/llms.txt
+
+# Explicitly allow AI Search Engines & Retrieval Crawlers (GEO)
+User-agent: GPTBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: Claude-Web
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
+User-agent: Applebot-Extended
+Allow: /
+
+User-agent: Amazonbot
+Allow: /
+
+User-agent: Bytespider
+Allow: /
+
+User-agent: cohere-ai
+Allow: /
+
+User-agent: meta-externalagent
+Allow: /
+
+User-agent: facebookexternalhit
+Allow: /
+
+# Sitemap Index
+Sitemap: ${SITE_URL}/sitemap.xml
+`;
+fs.writeFileSync(path.join(DIST_DIR, 'robots.txt'), robotsTxt);
 
 
 // Search Index Generation

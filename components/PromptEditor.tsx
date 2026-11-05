@@ -6,7 +6,7 @@ import { geminiService } from '../services/geminiService';
 
 interface PromptEditorProps {
   initialData?: PromptData | null;
-  onSave: (data: PromptData) => void;
+  onSave: (data: PromptData) => Promise<any> | void;
   onDelete: (id: string) => void;
   onCancel: () => void;
   existingAuthors?: string[];
@@ -93,6 +93,8 @@ const CustomSelect = ({
 };
 
 const PromptEditor: React.FC<PromptEditorProps> = ({ initialData, onSave, onDelete, onCancel, existingAuthors = [], existingTags = [], existingTopics = [] }) => {
+  const [promptId, setPromptId] = useState<string>(() => initialData?.id || generateId());
+  const [isSaving, setIsSaving] = useState(false);
   const [title, setTitle] = useState(initialData?.title || '');
   const [content, setContent] = useState('');
   const [description, setDescription] = useState(initialData?.description || '');
@@ -133,27 +135,37 @@ const PromptEditor: React.FC<PromptEditorProps> = ({ initialData, onSave, onDele
 
   // Initialize state
   useEffect(() => {
-    if (initialData && initialData.versions && initialData.versions.length > 0) {
-      // Load Current Version by default
-      const current = initialData.versions.find(v => v.id === initialData.currentVersionId) || initialData.versions[initialData.versions.length - 1];
+    if (initialData) {
+      // Editing existing prompt: keep the original prompt ID
+      setPromptId(initialData.id);
       
-      setContent(current.content);
-      setActiveVersionId(current.id);
-      setVersions(initialData.versions);
-      setTitle(initialData.title);
-      setDescription(initialData.description);
-      setCategory(initialData.category);
-      setStatus(initialData.status);
+      const existingVersions = (initialData.versions && initialData.versions.length > 0)
+        ? initialData.versions
+        : [{ id: generateId(), content: '', createdAt: Date.now(), note: 'Initial Draft' }];
+
+      // Load Current Version by default
+      const current = existingVersions.find(v => v.id === initialData.currentVersionId) || existingVersions[existingVersions.length - 1];
+      
+      setContent(current ? current.content : '');
+      setActiveVersionId(current ? current.id : existingVersions[0].id);
+      setVersions(existingVersions);
+      setTitle(initialData.title || '');
+      setDescription(initialData.description || '');
+      setCategory(initialData.category || Category.OTHER);
+      setStatus(initialData.status || PromptStatus.PUBLISHED);
       setCopyright(initialData.copyright || Copyright.NONE);
       setAuthor(initialData.author || '');
       setTopic(initialData.topic || '');
-      setTags(initialData.tags);
+      setTags(Array.isArray(initialData.tags) ? initialData.tags : []);
       setImageUrl(initialData.imageUrl || '');
+      setSaveAsNewVersion(false);
     } else {
-      // New Prompt Defaults
-      const newId = generateId();
-      setVersions([{ id: newId, content: '', createdAt: Date.now(), note: 'Initial Draft' }]);
-      setActiveVersionId(newId);
+      // New Prompt Defaults - stable ID per editor session
+      const newPromptId = generateId();
+      setPromptId(newPromptId);
+      const newVersionId = generateId();
+      setVersions([{ id: newVersionId, content: '', createdAt: Date.now(), note: 'Initial Draft' }]);
+      setActiveVersionId(newVersionId);
       setContent('');
       setTitle('');
       setDescription('');
@@ -164,6 +176,7 @@ const PromptEditor: React.FC<PromptEditorProps> = ({ initialData, onSave, onDele
       setTopic('');
       setTags([]);
       setImageUrl('');
+      setSaveAsNewVersion(false);
     }
   }, [initialData]);
 
@@ -203,7 +216,9 @@ const PromptEditor: React.FC<PromptEditorProps> = ({ initialData, onSave, onDele
     }
   };
 
-  const handleSave = () => {
+  const handleSave = async () => {
+    if (isSaving) return;
+
     if (!title.trim()) {
         alert('Please enter a title for your prompt.');
         return;
@@ -219,16 +234,26 @@ const PromptEditor: React.FC<PromptEditorProps> = ({ initialData, onSave, onDele
     let finalCurrentVersionId = activeVersionId;
 
     if (saveAsNewVersion) {
-        // Create new version entry (branching off current content)
-        const newVersionId = generateId();
-        const newVersion: PromptVersion = {
-            id: newVersionId,
-            content: content,
-            createdAt: Date.now(),
-            note: `v${versions.length + 1}`
-        };
-        finalVersions = [...versions, newVersion];
-        finalCurrentVersionId = newVersionId;
+        // Prevent creating duplicate version entries if content hasn't changed
+        const currentActive = versions.find(v => v.id === activeVersionId);
+        const isContentChanged = !currentActive || currentActive.content !== content;
+
+        if (isContentChanged) {
+            // Create new version entry (branching off current content)
+            const newVersionId = generateId();
+            const newVersion: PromptVersion = {
+                id: newVersionId,
+                content: content,
+                createdAt: Date.now(),
+                note: `v${versions.length + 1}`
+            };
+            finalVersions = [...versions, newVersion];
+            finalCurrentVersionId = newVersionId;
+        } else {
+            // Content hasn't changed from current version, avoid duplicate version entry
+            finalVersions = versions;
+            finalCurrentVersionId = activeVersionId;
+        }
     } else {
         // Update existing active version (Overwrite history)
         finalVersions = versions.map(v => 
@@ -237,7 +262,7 @@ const PromptEditor: React.FC<PromptEditorProps> = ({ initialData, onSave, onDele
     }
 
     const payload: PromptData = {
-      id: initialData?.id || generateId(),
+      id: promptId || initialData?.id || generateId(),
       title: cleanTitle,
       description,
       category,
@@ -252,7 +277,16 @@ const PromptEditor: React.FC<PromptEditorProps> = ({ initialData, onSave, onDele
       updatedAt: Date.now(),
       isFavorite: initialData?.isFavorite || false
     };
-    onSave(payload);
+
+    setIsSaving(true);
+    try {
+        await onSave(payload);
+        setSaveAsNewVersion(false);
+    } catch (err) {
+        console.error("Save prompt error:", err);
+    } finally {
+        setIsSaving(false);
+    }
   };
 
   const handleAI = async (action: 'optimize' | 'tags' | 'desc') => {
@@ -398,11 +432,22 @@ const PromptEditor: React.FC<PromptEditorProps> = ({ initialData, onSave, onDele
                     </label>
 
                     <button 
+                        type="button"
                         onClick={handleSave}
-                        className="flex items-center shrink-0 gap-1.5 md:gap-2 bg-zinc-900 dark:bg-white hover:bg-zinc-800 dark:hover:bg-zinc-200 text-white dark:text-black px-3 md:px-5 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-medium transition-colors shadow-sm ml-0.5 md:ml-1"
+                        disabled={isSaving}
+                        className={`flex items-center shrink-0 gap-1.5 md:gap-2 bg-zinc-900 dark:bg-white text-white dark:text-black px-3 md:px-5 py-1.5 md:py-2 rounded-lg text-xs md:text-sm font-medium transition-all shadow-sm ml-0.5 md:ml-1 ${isSaving ? 'opacity-60 cursor-not-allowed scale-[0.98]' : 'hover:bg-zinc-800 dark:hover:bg-zinc-200 active:scale-95'}`}
                     >
-                        <RiSave3Line size={16} />
-                        <span>Save</span>
+                        {isSaving ? (
+                            <>
+                                <RiLoader4Line size={16} className="animate-spin" />
+                                <span>Saving...</span>
+                            </>
+                        ) : (
+                            <>
+                                <RiSave3Line size={16} />
+                                <span>Save</span>
+                            </>
+                        )}
                     </button>
                 </div>
             </div>

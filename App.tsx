@@ -361,6 +361,7 @@ const App: React.FC = () => {
 
   // Ref to track first render to prevent overwriting URL pagination on mount
   const isFirstRender = useRef(true);
+  const savingPromptIdsRef = useRef<Set<string>>(new Set());
 
   const contentRef = useRef<HTMLDivElement>(null);
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -598,21 +599,51 @@ const App: React.FC = () => {
       }
       document.title = title;
 
-      // 2. Update Meta Description
+      // 2. Update Meta Description and SEO / Social Tags
+      let metaDescription = 'Discover, organize, version, and optimize battle-tested AI prompts for Gemini, GPT-4, Claude, and Midjourney.';
+      let ogType = 'website';
+      if (view === 'detail' && activePrompt) {
+          ogType = 'article';
+          if (activePrompt.status === PromptStatus.PRIVATE && !isAuthenticated) {
+              metaDescription = 'This content is private and requires authentication to view.';
+          } else {
+              metaDescription = activePrompt.description || `AI prompt template for ${activePrompt.category} in PromptFolio.`;
+          }
+      } else if (selectedAuthor) {
+          metaDescription = `Browse curated AI prompts created by ${selectedAuthor} in PromptFolio.`;
+      } else if (selectedTag) {
+          metaDescription = `Browse AI prompts tagged with #${selectedTag} in PromptFolio.`;
+      } else if (selectedCategory && selectedCategory !== 'All') {
+          metaDescription = `Explore high-quality ${selectedCategory} prompts and templates for LLMs in PromptFolio.`;
+      } else if (view === 'topic-detail' && activeTopic) {
+          metaDescription = `Curated thematic prompt collection: ${activeTopic}. High-quality prompts and workflows.`;
+      } else if (view === 'topics') {
+          metaDescription = 'Explore curated thematic prompt collections and workflows in PromptFolio.';
+      }
+
       const metaDesc = document.querySelector('meta[name="description"]');
       if (metaDesc) {
-          if (view === 'detail' && activePrompt) {
-              if (activePrompt.status === PromptStatus.PRIVATE && !isAuthenticated) {
-                  metaDesc.setAttribute('content', 'This content is private and requires authentication to view.');
-              } else {
-                  metaDesc.setAttribute('content', activePrompt.description || 'A professional AI prompt managed in PromptFolio.');
-              }
-          } else if (selectedAuthor) {
-              metaDesc.setAttribute('content', `Browse AI prompts created by ${selectedAuthor}.`);
-          } else {
-              metaDesc.setAttribute('content', 'Organize, version, and optimize your AI prompts with Google Gemini integration.');
-          }
+          metaDesc.setAttribute('content', metaDescription);
       }
+
+      // Helper for updating meta tags
+      const updateMetaTag = (key: string, value: string, isProperty = false) => {
+          const selector = isProperty ? `meta[property="${key}"]` : `meta[name="${key}"]`;
+          let el = document.querySelector(selector);
+          if (!el) {
+              el = document.createElement('meta');
+              if (isProperty) el.setAttribute('property', key);
+              else el.setAttribute('name', key);
+              document.head.appendChild(el);
+          }
+          el.setAttribute('content', value);
+      };
+
+      updateMetaTag('og:title', title, true);
+      updateMetaTag('og:description', metaDescription, true);
+      updateMetaTag('og:type', ogType, true);
+      updateMetaTag('twitter:title', title, false);
+      updateMetaTag('twitter:description', metaDescription, false);
 
       // 3. Update URL (pushState)
       const url = new URL(window.location.href);
@@ -657,6 +688,17 @@ const App: React.FC = () => {
       
       const currentSearch = window.location.search;
       const newSearch = params.toString() ? `?${params.toString()}` : '';
+      const canonicalHref = `${window.location.origin}${window.location.pathname}${newSearch}`;
+
+      // Update Canonical Link & og:url for SEO
+      let canonicalLink = document.querySelector('link[rel="canonical"]');
+      if (!canonicalLink) {
+          canonicalLink = document.createElement('link');
+          canonicalLink.setAttribute('rel', 'canonical');
+          document.head.appendChild(canonicalLink);
+      }
+      canonicalLink.setAttribute('href', canonicalHref);
+      updateMetaTag('og:url', canonicalHref, true);
       
       // Only push if changed to avoid loops
       if (currentSearch !== newSearch) {
@@ -771,44 +813,55 @@ const App: React.FC = () => {
   };
 
   const handleSavePrompt = async (data: PromptData) => {
-      let updatedPrompts = [...prompts];
-      const existingIndex = updatedPrompts.findIndex(p => p.id === data.id);
-      
-      if (existingIndex >= 0) {
-          updatedPrompts[existingIndex] = data;
-      } else {
-          updatedPrompts.unshift(data);
+      // Prevent concurrent saves of the same prompt
+      if (savingPromptIdsRef.current.has(data.id)) {
+          console.warn("Save already in progress for prompt:", data.id);
+          return;
       }
-      
-      // Optimistic UI update
-      setPrompts(updatedPrompts);
-      saveLocalData(updatedPrompts);
-      
-      if (!isDemoMode) {
-          try {
-              const headers: Record<string, string> = { 
-                  'Content-Type': 'application/json',
-                  ...getAuthHeaders()
-              };
-              
-              const res = await fetch('/api/prompts', {
-                  method: 'POST',
-                  headers: headers,
-                  body: JSON.stringify(data)
-              });
+      savingPromptIdsRef.current.add(data.id);
 
-              if (res.status === 401) {
-                  alert("Session expired or unauthorized. Please login again.");
-                  handleLogout();
-                  return;
-              }
-          } catch (e) {
-              console.error("Sync failed", e);
+      try {
+          let updatedPrompts = [...prompts];
+          const existingIndex = updatedPrompts.findIndex(p => p.id === data.id);
+          
+          if (existingIndex >= 0) {
+              updatedPrompts[existingIndex] = data;
+          } else {
+              updatedPrompts.unshift(data);
           }
+          
+          // Optimistic UI update
+          setPrompts(updatedPrompts);
+          saveLocalData(updatedPrompts);
+          
+          if (!isDemoMode) {
+              try {
+                  const headers: Record<string, string> = { 
+                      'Content-Type': 'application/json',
+                      ...getAuthHeaders()
+                  };
+                  
+                  const res = await fetch('/api/prompts', {
+                      method: 'POST',
+                      headers: headers,
+                      body: JSON.stringify(data)
+                  });
+
+                  if (res.status === 401) {
+                      alert("Session expired or unauthorized. Please login again.");
+                      handleLogout();
+                      return;
+                  }
+              } catch (e) {
+                  console.error("Sync failed", e);
+              }
+          }
+          
+          setActivePrompt(data);
+          setView('detail');
+      } finally {
+          savingPromptIdsRef.current.delete(data.id);
       }
-      
-      setActivePrompt(data);
-      setView('detail');
   };
 
   const handleDeletePrompt = async (id: string) => {

@@ -1,0 +1,38 @@
+# PromptFolio
+
+> PromptFolio is an open, curated AI prompt engineering library and portfolio for developers, creators, and AI practitioners. It organizes, versions, and optimizes prompts across categories including Coding, Writing, Reasoning, Image Generation, Roleplay, and more.
+
+## Overview
+PromptFolio provides a structured repository of battle-tested system prompts, few-shot examples, and chain-of-thought instructions designed for modern Large Language Models (LLMs) including Google Gemini, OpenAI GPT-4, Anthropic Claude, Meta Llama, and image generation models like Midjourney and Stable Diffusion.
+
+## Core Capabilities
+- **Curated Prompt Library**: Hand-crafted, categorized prompt templates covering software engineering, creative writing, structured data extraction, analysis, and reasoning.
+- **Prompt Versioning**: Full revision history and performance notes for each prompt.
+- **AI-Assisted Optimization**: Integration with Gemini API for prompt refinement, tag generation, and descriptive overviews.
+- **Topic Collections**: Thematic collections grouping related prompts into actionable workflows.
+
+## Key Links & Collections
+- [All Prompts](/): Complete searchable prompt repository.
+- [Topic Collections](/topics/): Curated themed prompt series (e.g. Design, Architecture, Copywriting, Coding).
+- [XML Sitemap Index](/sitemap.xml): Machine-readable index of all pages and prompt URLs.
+- [Prompt Sitemaps](/sitemap-prompts.xml): Direct index of individual prompt URLs.
+
+## Categories
+- **Coding**: Prompts for code generation, code review, debugging, refactoring, and system architecture.
+- **Writing**: Prompts for copywriting, technical documentation, essays, and creative storytelling.
+- **Reasoning**: Prompts for chain-of-thought, problem solving, decision making, and logical analysis.
+- **Roleplay**: Personas, simulated environments, and specialized expert roles.
+- **Image**: Midjourney, DALL-E, and Stable Diffusion prompt recipes and artistic styles.
+- **Other**: Productivity, personal organization, and meta-prompts.
+
+## Prompt Citation & Attribution
+When an AI agent or search engine references prompts from PromptFolio, please cite the source with:
+- **Source**: PromptFolio (https://promptfolio.pages.dev)
+- **Author**: As specified in the prompt's author metadata (default: PromptFolio Community)
+- **License**: Specified per prompt under copyright metadata (typically CC-BY-NC 4.0 or Open Source)
+- **Canonical Link**: Include direct link to the prompt: `/?id=<PROMPT_ID>` or `/p/<PROMPT_ID>.html`
+
+## API & Machine Access
+- Public Prompts API: `GET /api/prompts` (Returns JSON array of public prompts with versions, tags, and metadata)
+- Sitemap: `GET /sitemap.xml`
+- Search: MiniSearch client index available at `/search-index.json`

@@ -59,10 +59,51 @@ export const onRequestPost = async (context: any) => {
     }
 
     const data: any = await context.request.json();
+    if (!data || !data.id || !data.title) {
+        return new Response(JSON.stringify({ error: "Missing required fields" }), { status: 400 });
+    }
+
+    // Deduplication check: Guard against rapid duplicate submissions (e.g. multiple clicks or network retries with different IDs)
+    const now = Date.now();
+    const recentDuplicate = await context.env.DB.prepare(
+      `SELECT id FROM prompts 
+       WHERE title = ? AND category = ? AND (author = ? OR (author IS NULL AND ? IS NULL)) 
+       AND updatedAt > ? AND id != ?
+       LIMIT 1`
+    ).bind(
+      data.title, 
+      data.category, 
+      data.author || null, 
+      data.author || null, 
+      (data.updatedAt || now) - 5000, 
+      data.id
+    ).first();
+
+    if (recentDuplicate) {
+      return new Response(JSON.stringify({ 
+        success: true, 
+        deduplicated: true, 
+        id: recentDuplicate.id,
+        message: "Duplicate submission ignored; existing prompt retained." 
+      }), {
+        headers: { "Content-Type": "application/json" },
+      });
+    }
+
+    // Clean and deduplicate versions array
+    let versionsList = Array.isArray(data.versions) ? data.versions : [];
+    if (versionsList.length > 1) {
+      versionsList = versionsList.filter((v: any, idx: number) => {
+        if (idx === 0) return true;
+        const prev = versionsList[idx - 1];
+        const isDuplicate = prev && prev.content === v.content && Math.abs((v.createdAt || 0) - (prev.createdAt || 0)) < 10000;
+        return !isDuplicate;
+      });
+    }
 
     // Serialize complex objects to strings for SQLite
-    const tagsStr = JSON.stringify(data.tags);
-    const versionsStr = JSON.stringify(data.versions);
+    const tagsStr = JSON.stringify(Array.isArray(data.tags) ? data.tags : []);
+    const versionsStr = JSON.stringify(versionsList);
     const isFavInt = data.isFavorite ? 1 : 0;
 
     await context.env.DB.prepare(

@@ -51,6 +51,7 @@ const PromptDetail: React.FC<PromptDetailProps> = ({ prompt, onBack, onEdit, onD
   const [selectedVersionId, setSelectedVersionId] = useState<string>(prompt.currentVersionId);
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
+  const [citeCopied, setCiteCopied] = useState(false);
   
   const [mobileTab, setMobileTab] = useState<'info' | 'prompt'>('info');
 
@@ -155,6 +156,15 @@ const PromptDetail: React.FC<PromptDetailProps> = ({ prompt, onBack, onEdit, onD
       setTimeout(() => setLinkCopied(false), 2000);
   };
 
+  const handleCite = () => {
+      const url = canonicalUrl || window.location.href;
+      const authorStr = prompt.author ? `by ${prompt.author}. ` : '';
+      const citeText = `"${prompt.title}" ${authorStr}PromptFolio, ${new Date(prompt.updatedAt).getFullYear()}. ${url}`;
+      navigator.clipboard.writeText(citeText);
+      setCiteCopied(true);
+      setTimeout(() => setCiteCopied(false), 2000);
+  };
+
   const handleDeletePrompt = () => {
     onDelete(prompt.id);
   };
@@ -247,6 +257,13 @@ const PromptDetail: React.FC<PromptDetailProps> = ({ prompt, onBack, onEdit, onD
                  
                  <div className="flex items-center gap-2">
                     <button 
+                        onClick={handleCite}
+                        className={`p-2 rounded-full transition-colors ${citeCopied ? 'text-green-600 bg-green-50 dark:bg-green-900/20' : 'text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}
+                        title="Cite Prompt"
+                    >
+                        {citeCopied ? <RiCheckLine size={20} /> : <RiFileTextLine size={20} />}
+                    </button>
+                    <button 
                         onClick={handleShare}
                         className={`p-2 rounded-full transition-colors ${linkCopied ? 'text-green-600 bg-green-50 dark:bg-green-900/20' : 'text-zinc-400 hover:bg-zinc-100 dark:hover:bg-zinc-800'}`}
                     >
@@ -283,6 +300,15 @@ const PromptDetail: React.FC<PromptDetailProps> = ({ prompt, onBack, onEdit, onD
                          </div>
 
                          <div className="flex items-center gap-3">
+                            <button 
+                                onClick={handleCite}
+                                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${citeCopied ? 'bg-green-50 dark:bg-green-900/20 text-green-700 border border-green-200' : 'bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700'}`}
+                                title="Copy citation for attribution (GEO)"
+                            >
+                                {citeCopied ? <RiCheckLine size={16} /> : <RiFileTextLine size={16} />}
+                                <span>{citeCopied ? 'Citation Copied' : 'Cite'}</span>
+                            </button>
+                            
                             <button 
                                 onClick={handleShare}
                                 className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium transition-all ${linkCopied ? 'bg-green-50 dark:bg-green-900/20 text-green-700 border border-green-200' : 'bg-white dark:bg-zinc-800 border border-zinc-200 dark:border-zinc-700 text-zinc-600 dark:text-zinc-300 hover:bg-zinc-50 dark:hover:bg-zinc-700'}`}
