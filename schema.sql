@@ -36,6 +36,12 @@ CREATE TABLE IF NOT EXISTS prompt_tags (
 ) WITHOUT ROWID;
 
 -- Partial & covering indexes: zero-sort public feeds, O(log N) lookups, zero-join tag sitemap
+CREATE TABLE IF NOT EXISTS site_cache (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updatedAt INTEGER NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS idx_prompts_public_feed
   ON prompts(updatedAt DESC, id DESC) WHERE status != 'PRIVATE';
 
@@ -43,15 +49,30 @@ CREATE INDEX IF NOT EXISTS idx_prompts_all_feed
   ON prompts(updatedAt DESC, id DESC);
 
 CREATE INDEX IF NOT EXISTS idx_prompts_public_category
-  ON prompts(category, updatedAt DESC) WHERE status != 'PRIVATE';
+  ON prompts(category, updatedAt DESC, id DESC) WHERE status != 'PRIVATE';
 
 CREATE INDEX IF NOT EXISTS idx_prompts_public_topic
-  ON prompts(topic, updatedAt DESC)
-  WHERE status != 'PRIVATE' AND topic IS NOT NULL AND topic != '';
+  ON prompts(topic, updatedAt DESC, id DESC) WHERE status != 'PRIVATE';
 
 CREATE INDEX IF NOT EXISTS idx_prompts_public_author
-  ON prompts(author, updatedAt DESC)
-  WHERE status != 'PRIVATE' AND author IS NOT NULL AND author != '';
+  ON prompts(author, updatedAt DESC, id DESC) WHERE status != 'PRIVATE';
+
+CREATE INDEX IF NOT EXISTS idx_prompts_public_favorites
+  ON prompts(updatedAt DESC, id DESC)
+  WHERE status != 'PRIVATE' AND isFavorite = 1;
+
+CREATE INDEX IF NOT EXISTS idx_prompts_all_favorites
+  ON prompts(updatedAt DESC, id DESC)
+  WHERE isFavorite = 1;
+
+CREATE INDEX IF NOT EXISTS idx_prompts_all_category
+  ON prompts(category, updatedAt DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_prompts_all_topic
+  ON prompts(topic, updatedAt DESC, id DESC);
+
+CREATE INDEX IF NOT EXISTS idx_prompts_all_author
+  ON prompts(author, updatedAt DESC, id DESC);
 
 CREATE INDEX IF NOT EXISTS idx_prompts_dedup
   ON prompts(title, category, updatedAt DESC);
@@ -64,6 +85,9 @@ CREATE INDEX IF NOT EXISTS idx_prompt_tags_prompt
 
 CREATE INDEX IF NOT EXISTS idx_prompt_tags_public_agg
   ON prompt_tags(tag, updatedAt DESC) WHERE isPublic = 1;
+
+CREATE INDEX IF NOT EXISTS idx_prompt_tags_tag_updated
+  ON prompt_tags(tag, updatedAt DESC, promptId DESC);
 
 -- External-content FTS5 (stores inverted index only; synced atomically in DB.batch writes)
 CREATE VIRTUAL TABLE IF NOT EXISTS prompts_fts USING fts5(

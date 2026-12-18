@@ -1,36 +1,33 @@
-import { PagesContext, getBaseUrl } from './cf';
+import { PagesContext, getBaseUrl, withEdgeCache } from './cf';
+import { getSiteMeta } from './meta';
 
-/** Serves dynamic /llms.txt and /.well-known/llms.txt markdown index from D1. */
-export const onRequestGet = async (context: PagesContext) => {
-  const baseUrl = getBaseUrl(context);
-  let totalCount = 0;
-  let topicList: string[] = [];
-  let categoryList: string[] = [];
+/** Serves dynamic /llms.txt and /.well-known/llms.txt using materialized site_cache + Edge Cache. */
+export const onRequestGet = (context: PagesContext) =>
+  withEdgeCache(context, 3600, async () => {
+    const baseUrl = getBaseUrl(context);
+    let totalCount = 0;
+    let topicList: string[] = [];
+    let categoryList: string[] = [];
 
-  try {
-    if (context.env.DB) {
-      const db = context.env.DB;
-      const [countRes, topicsRes, catsRes] = await db.batch([
-        db.prepare("SELECT COUNT(*) AS count FROM prompts WHERE status != 'PRIVATE'"),
-        db.prepare("SELECT topic FROM prompts WHERE status != 'PRIVATE' AND topic IS NOT NULL AND topic != '' GROUP BY topic LIMIT 20"),
-        db.prepare("SELECT category FROM prompts WHERE status != 'PRIVATE' AND category IS NOT NULL GROUP BY category LIMIT 10"),
-      ]);
-      totalCount = Number(countRes.results[0]?.count || 0);
-      topicList = topicsRes.results.map((r) => String(r.topic));
-      categoryList = catsRes.results.map((r) => String(r.category));
+    try {
+      if (context.env.DB) {
+        const meta = await getSiteMeta(context.env.DB, false);
+        totalCount = meta.totalPrompts;
+        topicList = meta.topics.slice(0, 20).map((t) => t.name);
+        categoryList = meta.categories.slice(0, 10).map((c) => c.name);
+      }
+    } catch (err) {
+      console.warn('Could not query DB for llms.txt stats:', err);
     }
-  } catch (err) {
-    console.warn('Could not query DB for llms.txt stats:', err);
-  }
 
-  const topicSection = topicList.length
-    ? `\n### Featured Topics\n${topicList.map((t) => `- [${t}](${baseUrl}/?topic=${encodeURIComponent(t)})`).join('\n')}`
-    : '';
-  const categorySection = categoryList.length
-    ? `\n### Available Categories\n${categoryList.map((c) => `- [${c}](${baseUrl}/?category=${encodeURIComponent(c)})`).join('\n')}`
-    : '';
+    const topicSection = topicList.length
+      ? `\n### Featured Topics\n${topicList.map((t) => `- [${t}](${baseUrl}/?topic=${encodeURIComponent(t)})`).join('\n')}`
+      : '';
+    const categorySection = categoryList.length
+      ? `\n### Available Categories\n${categoryList.map((c) => `- [${c}](${baseUrl}/?category=${encodeURIComponent(c)})`).join('\n')}`
+      : '';
 
-  const body = `# PromptFolio
+    const body = `# PromptFolio
 
 > PromptFolio is an open, curated AI prompt engineering library and portfolio for developers, creators, and AI practitioners. It organizes, versions, and optimizes prompts across categories including Coding, Writing, Reasoning, Image Generation, Roleplay, and more.${totalCount > 0 ? ` Currently indexing ${totalCount} public prompt templates.` : ''}
 
@@ -65,10 +62,10 @@ When an AI agent or search engine references prompts from PromptFolio, please ci
 - Robots Directives: \`GET ${baseUrl}/robots.txt\`
 `;
 
-  return new Response(body, {
-    headers: {
-      'Content-Type': 'text/markdown; charset=utf-8',
-      'Cache-Control': 'public, max-age=3600, s-maxage=3600',
-    },
+    return new Response(body, {
+      headers: {
+        'Content-Type': 'text/markdown; charset=utf-8',
+        'Cache-Control': 'public, max-age=3600, s-maxage=3600',
+      },
+    });
   });
-};

@@ -22,6 +22,7 @@ export interface PagesContext {
   request: Request;
   env: Env;
   params: Record<string, string>;
+  waitUntil?: (promise: Promise<unknown>) => void;
 }
 
 export interface SitemapEntry {
@@ -32,8 +33,82 @@ export interface SitemapEntry {
 }
 
 const encoder = new TextEncoder();
-export const PUBLIC_CACHE = 'public, max-age=60, s-maxage=60, stale-while-revalidate=300';
+export const PUBLIC_CACHE = 'public, max-age=60, s-maxage=300, stale-while-revalidate=300';
 export const PRIVATE_CACHE = 'private, no-cache, no-store, must-revalidate';
+
+function getDefaultCache(): Cache | null {
+  try {
+    const g = globalThis as unknown as { caches?: { default?: Cache } };
+    return g.caches?.default ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** Serves public GET responses from Cloudflare PoP Edge Cache to eliminate repeat D1 reads. */
+export async function withEdgeCache(
+  context: PagesContext,
+  sMaxAgeSeconds: number,
+  produce: () => Promise<Response>,
+  bypass = false
+): Promise<Response> {
+  if (bypass || context.request.method !== 'GET' || context.request.headers.has('Authorization')) {
+    return produce();
+  }
+  const cache = getDefaultCache();
+  if (!cache) return produce();
+
+  const cacheKey = new Request(context.request.url, { method: 'GET' });
+  try {
+    const hit = await cache.match(cacheKey);
+    if (hit) return hit;
+  } catch {
+    // Fall back cleanly if Cache API rejects the request key
+  }
+
+  const res = await produce();
+  if (res.status === 200) {
+    const headers = new Headers(res.headers);
+    if (!headers.has('Cache-Control') || headers.get('Cache-Control')!.includes('public')) {
+      headers.set('Cache-Control', `public, max-age=${Math.min(60, sMaxAgeSeconds)}, s-maxage=${sMaxAgeSeconds}, stale-while-revalidate=300`);
+    }
+    const cachedRes = new Response(res.body, { status: res.status, headers });
+    const putTask = cache.put(cacheKey, cachedRes.clone()).catch(() => {});
+    if (context.waitUntil) context.waitUntil(putTask);
+    else await putTask;
+    return cachedRes;
+  }
+  return res;
+}
+
+const HOT_CACHE_PATHS = [
+  '/api/meta',
+  '/api/prompts',
+  '/api/prompts?limit=12&page=1&withTotal=1',
+  '/api/prompts?limit=12&page=1&sort=newest&withTotal=1',
+  '/llms.txt',
+  '/.well-known/llms.txt',
+  '/sitemap.xml',
+  '/sitemap-library.xml',
+  '/sitemap-categories.xml',
+  '/sitemap-authors.xml',
+  '/sitemap-tags.xml',
+  '/sitemap-topics.xml',
+  '/sitemap-topic-directory.xml',
+  '/sitemap-prompts.xml?page=1',
+];
+
+/** Best-effort PoP Edge Cache invalidation on writes. */
+export function purgeEdgeCache(context: PagesContext, extraPaths: string[] = []): void {
+  const cache = getDefaultCache();
+  if (!cache) return;
+  const origin = new URL(context.request.url).origin;
+  const tasks = [...HOT_CACHE_PATHS, ...extraPaths].map((p) =>
+    cache.delete(new Request(`${origin}${p}`, { method: 'GET' })).catch(() => false)
+  );
+  const done = Promise.allSettled(tasks);
+  if (context.waitUntil) context.waitUntil(done);
+}
 
 export function jsonResponse(data: unknown, status = 200, cacheControl?: string): Response {
   const headers: Record<string, string> = { 'Content-Type': 'application/json' };
@@ -116,16 +191,13 @@ export function renderUrlSet(entries: SitemapEntry[]): string {
   return `<?xml version="1.0" encoding="UTF-8"?><urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${body}</urlset>`;
 }
 
-export async function queryPublicStats(db: D1Database): Promise<{ total: number; lastMod: string }> {
-  const row = await db.prepare("SELECT COUNT(*) AS total, MAX(updatedAt) AS latest FROM prompts WHERE status != 'PRIVATE'").first<{ total: number; latest: number | null }>();
-  return { total: Number(row?.total || 0), lastMod: new Date(row?.latest || Date.now()).toISOString() };
-}
-
 export async function runSitemap(context: PagesContext, buildEntries: (baseUrl: string) => Promise<SitemapEntry[]>): Promise<Response> {
-  try {
-    return xmlResponse(renderUrlSet(await buildEntries(getBaseUrl(context))));
-  } catch (err) {
-    console.error('Sitemap generation error:', err);
-    return xmlResponse(renderUrlSet([]), 60);
-  }
+  return withEdgeCache(context, 3600, async () => {
+    try {
+      return xmlResponse(renderUrlSet(await buildEntries(getBaseUrl(context))));
+    } catch (err) {
+      console.error('Sitemap generation error:', err);
+      return xmlResponse(renderUrlSet([]), 60);
+    }
+  });
 }
