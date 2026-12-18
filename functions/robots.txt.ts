@@ -1,65 +1,43 @@
-export const onRequestGet = async (context: any) => {
-    const url = new URL(context.request.url);
-    const baseUrl = `${url.protocol}//${url.host}`;
+import { PagesContext, getBaseUrl } from '../server/cf';
 
-    const robots = `# Search Engine Optimization (SEO) & AI Generative Engine Optimization (GEO)
-User-agent: *
-Allow: /
-Allow: /llms.txt
-Allow: /.well-known/llms.txt
+const CRAWLERS = [
+  '*',
+  'GPTBot',
+  'ChatGPT-User',
+  'PerplexityBot',
+  'ClaudeBot',
+  'Claude-Web',
+  'Google-Extended',
+  'Applebot-Extended',
+  'Amazonbot',
+  'Bytespider',
+  'cohere-ai',
+  'meta-externalagent',
+  'facebookexternalhit',
+];
 
-# Explicitly allow AI Search Engines & Retrieval Crawlers (GEO)
-User-agent: GPTBot
-Allow: /
+const SITEMAPS = [
+  'sitemap.xml',
+  'sitemap-prompts.xml',
+  'sitemap-categories.xml',
+  'sitemap-topics.xml',
+  'sitemap-authors.xml',
+  'sitemap-tags.xml',
+  'sitemap-library.xml',
+  'sitemap-topic-directory.xml',
+];
 
-User-agent: ChatGPT-User
-Allow: /
+export const onRequestGet = async (context: PagesContext) => {
+  const baseUrl = getBaseUrl(context);
+  const rules = CRAWLERS.map((ua) =>
+    ua === '*'
+      ? `User-agent: *\nAllow: /\nAllow: /llms.txt\nAllow: /.well-known/llms.txt`
+      : `User-agent: ${ua}\nAllow: /`
+  ).join('\n\n');
 
-User-agent: PerplexityBot
-Allow: /
+  const body = `# Search Engine Optimization (SEO) & AI Generative Engine Optimization (GEO)\n${rules}\n\n# Sitemaps\n${SITEMAPS.map((s) => `Sitemap: ${baseUrl}/${s}`).join('\n')}\n`;
 
-User-agent: ClaudeBot
-Allow: /
-
-User-agent: Claude-Web
-Allow: /
-
-User-agent: Google-Extended
-Allow: /
-
-User-agent: Applebot-Extended
-Allow: /
-
-User-agent: Amazonbot
-Allow: /
-
-User-agent: Bytespider
-Allow: /
-
-User-agent: cohere-ai
-Allow: /
-
-User-agent: meta-externalagent
-Allow: /
-
-User-agent: facebookexternalhit
-Allow: /
-
-# Sitemaps
-Sitemap: ${baseUrl}/sitemap.xml
-Sitemap: ${baseUrl}/sitemap-prompts.xml
-Sitemap: ${baseUrl}/sitemap-categories.xml
-Sitemap: ${baseUrl}/sitemap-topics.xml
-Sitemap: ${baseUrl}/sitemap-authors.xml
-Sitemap: ${baseUrl}/sitemap-tags.xml
-Sitemap: ${baseUrl}/sitemap-library.xml
-Sitemap: ${baseUrl}/sitemap-topic-directory.xml
-`;
-
-    return new Response(robots, {
-        headers: { 
-            "Content-Type": "text/plain; charset=utf-8",
-            "Cache-Control": "public, max-age=86400"
-        },
-    });
+  return new Response(body, {
+    headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=86400' },
+  });
 };

@@ -1,37 +1,25 @@
-import { GoogleGenAI, Type } from "@google/genai";
+import { Type } from '@google/genai';
+import { PagesContext, jsonResponse } from '../../../server/cf';
+import { handleAiPost } from '../../../server/ai';
 
-interface Env {
-    GEMINI_API_KEY: string;
-    GEMINI_MODEL: string;
-}
+export const onRequestPost = (context: PagesContext) =>
+  handleAiPost(context, async (ai, model, body) => {
+    const title = typeof body.title === 'string' ? body.title.trim() : '';
+    const description = typeof body.description === 'string' ? body.description.trim() : '';
+    if (!title && !description) return jsonResponse({ error: 'Title or description is required' }, 400);
 
-export const onRequestPost = async (context: any) => {
-    try {
-        const env = context.env as Env;
-        const { title, description } = await context.request.json();
-
-        const ai = new GoogleGenAI({ apiKey: env.GEMINI_API_KEY });
-        const modelId = env.GEMINI_MODEL || 'gemini-3-flash-preview';
-        const prompt = `Generate a list of 5 relevant tags for a prompt with the Title: "${title}" and Description: "${description}". Return the tags as a JSON array of strings.`;
-
-        const response = await ai.models.generateContent({
-            model: modelId,
-            contents: prompt,
-            config: {
-                responseMimeType: "application/json",
-                responseSchema: {
-                    type: Type.ARRAY,
-                    items: {
-                        type: Type.STRING
-                    }
-                }
-            }
-        });
-
-        return new Response(response.text, {
-            headers: { "Content-Type": "application/json" },
-        });
-    } catch (err: any) {
-        return new Response(JSON.stringify({ error: err.message }), { status: 500 });
-    }
-};
+    const response = await ai.models.generateContent({
+      model,
+      contents: `Generate a list of 5 relevant tags for a prompt with the Title: "${title}" and Description: "${description}". Return the tags as a JSON array of strings.`,
+      config: {
+        responseMimeType: 'application/json',
+        responseSchema: {
+          type: Type.ARRAY,
+          items: { type: Type.STRING },
+        },
+      },
+    });
+    return new Response(response.text || '[]', {
+      headers: { 'Content-Type': 'application/json' },
+    });
+  });

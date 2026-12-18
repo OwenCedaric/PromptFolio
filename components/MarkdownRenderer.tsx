@@ -1,50 +1,44 @@
-
 import React from 'react';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { getOptimizedImageUrl } from '../utils/image';
+import { getOptimizedImageUrl, handleImageError, isSafeHttpUrl } from '../utils/prompt';
 
-interface MarkdownRendererProps {
-  content: string;
-}
-
-const MarkdownRenderer: React.FC<MarkdownRendererProps> = ({ content }) => {
-  return (
-    <div className="prose prose-zinc dark:prose-invert prose-sm max-w-none animate-in fade-in duration-500">
-      <ReactMarkdown 
-          remarkPlugins={[remarkGfm]}
-          components={{
-              img: ({node, ...props}) => (
-                  <div className="rounded-xl overflow-hidden border border-zinc-100 dark:border-zinc-800 my-4 shadow-sm">
-                      <img 
-                          {...props} 
-                          src={getOptimizedImageUrl(props.src as string, 1200)}
-                          className="w-full h-auto m-0" 
-                          alt={props.alt || 'content'} 
-                          loading="lazy" 
-                          decoding="async"
-                          onError={(e) => {
-                            const img = e.currentTarget;
-                            const originalSrc = props.src as string;
-                            if (img.src.includes('wsrv.nl') && originalSrc) {
-                                img.src = originalSrc;
-                            } else {
-                                img.style.display = 'none';
-                                img.parentElement?.style.setProperty('display', 'none');
-                            }
-                          }}
-                      />
-                  </div>
-              ),
-              a: ({node, ...props}) => (
-                  <a {...props} className="text-zinc-900 dark:text-zinc-100 font-medium underline decoration-zinc-300 dark:decoration-zinc-600 underline-offset-2 hover:decoration-zinc-500 dark:hover:decoration-zinc-400 transition-colors" target="_blank" rel="noopener noreferrer" />
-              )
-          }}
-      >
-          {content}
-      </ReactMarkdown>
-    </div>
-  );
-};
+const MarkdownRenderer: React.FC<{ content: string }> = ({ content }) => (
+  <div className="prose prose-zinc dark:prose-invert prose-sm max-w-none animate-in fade-in duration-500">
+    <ReactMarkdown
+      remarkPlugins={[remarkGfm]}
+      components={{
+        img: ({ node: _node, src, alt, ...props }) => {
+          const safeSrc = getOptimizedImageUrl(src, 1200);
+          if (!safeSrc) return null;
+          return (
+            <div className="rounded-xl overflow-hidden border border-zinc-100 dark:border-zinc-800 my-4 shadow-sm">
+              <img
+                {...props}
+                src={safeSrc}
+                className="w-full h-auto m-0"
+                alt={alt || 'content'}
+                loading="lazy"
+                decoding="async"
+                onError={(e) => handleImageError(e, src)}
+              />
+            </div>
+          );
+        },
+        a: ({ node: _node, href, ...props }) => (
+          <a
+            {...props}
+            href={href && (href.startsWith('/') || href.startsWith('#') || isSafeHttpUrl(href)) ? href : undefined}
+            className="text-zinc-900 dark:text-zinc-100 font-medium underline decoration-zinc-300 dark:decoration-zinc-600 underline-offset-2 hover:decoration-zinc-500 dark:hover:decoration-zinc-400 transition-colors"
+            target="_blank"
+            rel="noopener noreferrer"
+          />
+        ),
+      }}
+    >
+      {content}
+    </ReactMarkdown>
+  </div>
+);
 
 export default MarkdownRenderer;

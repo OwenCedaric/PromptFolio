@@ -1,9 +1,7 @@
-import React from 'react';
-
 export enum PromptStatus {
   DRAFT = 'DRAFT',
   PUBLISHED = 'PUBLISHED',
-  PRIVATE = 'PRIVATE'
+  PRIVATE = 'PRIVATE',
 }
 
 export enum Category {
@@ -14,7 +12,7 @@ export enum Category {
   PRODUCTIVITY = 'Productivity',
   IMAGE_GEN = 'Image Generation',
   VIDEO_GEN = 'Video Generation',
-  OTHER = 'Other'
+  OTHER = 'Other',
 }
 
 export enum Copyright {
@@ -26,7 +24,7 @@ export enum Copyright {
   MIT = 'MIT License (Code)',
   APACHE = 'Apache 2.0 (Code)',
   PROPRIETARY = 'Proprietary / All Rights Reserved',
-  INTERNAL = 'Internal Use Only'
+  INTERNAL = 'Internal Use Only',
 }
 
 export interface PromptVersion {
@@ -49,12 +47,8 @@ export interface PromptData {
   topic?: string;
   versions: PromptVersion[];
   currentVersionId: string;
+  currentContent?: string;
+  versionCount?: number;
   updatedAt: number;
   isFavorite?: boolean;
-}
-
-export interface NavItem {
-  id: string;
-  label: string;
-  icon: React.ReactNode;
 }

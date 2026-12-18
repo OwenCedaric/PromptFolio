@@ -62,7 +62,7 @@ This project is designed to be deployed on Cloudflare Pages.
     ```
 
 5.  **Initialize Database Schema:**
-    Create a `schema.sql` file (see content below) and run:
+    Run the included `schema.sql` file:
     ```bash
     npx wrangler d1 execute promptfolio-db --local --file=./schema.sql
     ```
@@ -70,7 +70,7 @@ This project is designed to be deployed on Cloudflare Pages.
 6.  **Run locally:**
     ```bash
     npm run build
-    npx wrangler pages dev build --d1 DB=promptfolio-db
+    npx wrangler pages dev dist --d1 DB=promptfolio-db
     ```
     *Note: The standard `npm start` will only run the React frontend and won't connect to the local D1 database correctly without proxy configuration. Use `wrangler pages dev` for full stack emulation.*
 
@@ -107,35 +107,15 @@ Simply push your changes to the `main` branch, and the **Deploy to Cloudflare Pa
 
 ## 🗄️ Database Schema (`schema.sql`)
 
-If you need to manually create the table, here is the SQL content for `schema.sql`. 
-*Note: D1 is based on SQLite. Complex objects like `tags` and `versions` are stored as JSON strings.*
-
-```sql
-DROP TABLE IF EXISTS prompts;
-
-CREATE TABLE prompts (
-  id TEXT PRIMARY KEY,
-  title TEXT NOT NULL,
-  description TEXT,
-  imageUrl TEXT,
-  category TEXT,
-  tags TEXT,            -- Stored as JSON string
-  status TEXT,
-  versions TEXT,        -- Stored as JSON string
-  currentVersionId TEXT,
-  updatedAt INTEGER,
-  isFavorite INTEGER DEFAULT 0,
-  copyright TEXT,
-  author TEXT,
-  topic TEXT
-);
-```
+The relational D1 schema (`schema.sql`) separates `prompts` metadata/current content from `prompt_versions` and `prompt_tags`, adds partial covering indexes for public queries, and maintains an FTS5 index (`prompts_fts`).
 
 ### 🔄 Migration / Updates
-If you are updating from an older version, you need to add the `topic` column to your existing database:
+If you are upgrading an existing v1 single-table D1 database, run Phase 1 before deploying the new code (zero-downtime compatible), then Phase 2 after deploying:
 
 ```bash
-npx wrangler d1 execute promptfolio-db --command "ALTER TABLE prompts ADD COLUMN topic TEXT"
+npx wrangler d1 execute promptfolio-db --remote --file=./migrations/0001_optimize.sql
+# After deploying updated Pages app:
+npx wrangler d1 execute promptfolio-db --remote --file=./migrations/0002_drop_legacy_versions.sql
 ```
 
 ## 📂 Project Structure

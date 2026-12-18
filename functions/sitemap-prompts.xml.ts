@@ -1,74 +1,47 @@
-interface Env {
-  DB: any;
-  SITE_URL?: string;
-}
+import { PagesContext, SitemapEntry, runSitemap } from '../server/cf';
 
-export const onRequestGet = async (context: any) => {
-  const url = new URL(context.request.url);
-  const baseUrl = context.env.SITE_URL || `${url.protocol}//${url.host}`;
-  
-  // Pagination logic
-  const pageParam = url.searchParams.get('page');
-  const page = pageParam ? parseInt(pageParam) : 1;
-  const limit = 500;
-  const offset = (page - 1) * limit;
+const LIMIT = 500;
 
-  try {
-    // Index everything except PRIVATE prompts, with Pagination
-    const { results } = await context.env.DB.prepare(
-      "SELECT id, updatedAt FROM prompts WHERE status != 'PRIVATE' ORDER BY updatedAt DESC LIMIT ? OFFSET ?"
-    )
-    .bind(limit, offset)
-    .all();
+export const onRequestGet = (context: PagesContext) =>
+  runSitemap(context, async (baseUrl) => {
+    const url = new URL(context.request.url);
+    const after = url.searchParams.get('after')?.trim() || '';
+    const page = Math.max(1, parseInt(url.searchParams.get('page') || '1', 10) || 1);
 
-    const urls = results.map((row: any) => {
-      const lastMod = new Date(row.updatedAt).toISOString();
-      return `
-  <url>
-    <loc>${baseUrl}/?id=${row.id}</loc>
-    <lastmod>${lastMod}</lastmod>
-    <changefreq>weekly</changefreq>
-    <priority>0.8</priority>
-  </url>`;
-    }).join('');
-
-    // Only include Homepage priority on the first page of results
-    let extraUrls = '';
-    if (page === 1) {
-        // Use the very latest date for home if possible, or now
-        const homeLastMod = results?.[0]?.updatedAt 
-            ? new Date(results[0].updatedAt).toISOString() 
-            : new Date().toISOString();
-            
-        extraUrls = `
-  <url>
-    <loc>${baseUrl}/</loc>
-    <lastmod>${homeLastMod}</lastmod>
-    <changefreq>daily</changefreq>
-    <priority>1.0</priority>
-  </url>`;
+    let results: Array<{ id: string; updatedAt: number }>;
+    if (after && after.includes('_')) {
+      const sep = after.indexOf('_');
+      const ts = Number(after.slice(0, sep));
+      const cid = after.slice(sep + 1);
+      const res = await context.env.DB
+        .prepare(
+          "SELECT id, updatedAt FROM prompts WHERE status != 'PRIVATE' AND (updatedAt, id) < (?, ?) ORDER BY updatedAt DESC, id DESC LIMIT ?"
+        )
+        .bind(Number.isFinite(ts) ? ts : Date.now(), cid, LIMIT)
+        .all<{ id: string; updatedAt: number }>();
+      results = res.results;
+    } else {
+      const offset = (page - 1) * LIMIT;
+      const res = await context.env.DB
+        .prepare("SELECT id, updatedAt FROM prompts WHERE status != 'PRIVATE' ORDER BY updatedAt DESC, id DESC LIMIT ? OFFSET ?")
+        .bind(LIMIT, offset)
+        .all<{ id: string; updatedAt: number }>();
+      results = res.results;
     }
 
-    const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-${extraUrls}${urls}
-</urlset>`;
+    const entries: SitemapEntry[] = [];
+    if (page === 1 && !after) {
+      const homeLastMod = results[0]?.updatedAt ? new Date(results[0].updatedAt).toISOString() : new Date().toISOString();
+      entries.push({ loc: `${baseUrl}/`, lastmod: homeLastMod, changefreq: 'daily', priority: '1.0' });
+    }
 
-    return new Response(sitemap, {
-      headers: { 
-        "Content-Type": "application/xml",
-        "Cache-Control": "public, max-age=3600"
-      },
-    });
-
-  } catch (err: any) {
-    console.error("Sitemap prompts error:", err);
-    // Return empty URL set on error to avoid breaking parsers
-    const sitemap = `<?xml version="1.0" encoding="UTF-8"?>
-<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
-</urlset>`;
-     return new Response(sitemap, {
-      headers: { "Content-Type": "application/xml" },
-    });
-  }
-};
+    for (const row of results) {
+      entries.push({
+        loc: `${baseUrl}/?id=${encodeURIComponent(row.id)}`,
+        lastmod: new Date(row.updatedAt).toISOString(),
+        changefreq: 'weekly',
+        priority: '0.8',
+      });
+    }
+    return entries;
+  });

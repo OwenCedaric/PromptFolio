@@ -1,43 +1,32 @@
-interface Env {
-  DB: any;
-  SITE_URL?: string;
-}
+import { PagesContext, getBaseUrl } from '../server/cf';
 
-export const onRequestGet = async (context: any) => {
-  const url = new URL(context.request.url);
-  const baseUrl = context.env.SITE_URL || `${url.protocol}//${url.host}`;
-
+export const onRequestGet = async (context: PagesContext) => {
+  const baseUrl = getBaseUrl(context);
   let totalCount = 0;
   let topicList: string[] = [];
   let categoryList: string[] = [];
 
   try {
     if (context.env.DB) {
-      const countRes = await context.env.DB.prepare(
-        "SELECT COUNT(*) as count FROM prompts WHERE status != 'PRIVATE'"
-      ).first();
-      totalCount = (countRes?.count as number) || 0;
-
-      const topicsRes = await context.env.DB.prepare(
-        "SELECT DISTINCT topic FROM prompts WHERE status != 'PRIVATE' AND topic IS NOT NULL AND topic != '' LIMIT 20"
-      ).all();
-      topicList = (topicsRes?.results || []).map((r: any) => r.topic);
-
-      const catsRes = await context.env.DB.prepare(
-        "SELECT DISTINCT category FROM prompts WHERE status != 'PRIVATE' AND category IS NOT NULL LIMIT 10"
-      ).all();
-      categoryList = (catsRes?.results || []).map((r: any) => r.category);
+      const db = context.env.DB;
+      const [countRes, topicsRes, catsRes] = await db.batch([
+        db.prepare("SELECT COUNT(*) AS count FROM prompts WHERE status != 'PRIVATE'"),
+        db.prepare("SELECT topic FROM prompts WHERE status != 'PRIVATE' AND topic IS NOT NULL AND topic != '' GROUP BY topic LIMIT 20"),
+        db.prepare("SELECT category FROM prompts WHERE status != 'PRIVATE' AND category IS NOT NULL GROUP BY category LIMIT 10"),
+      ]);
+      totalCount = Number(countRes.results[0]?.count || 0);
+      topicList = topicsRes.results.map((r) => String(r.topic));
+      categoryList = catsRes.results.map((r) => String(r.category));
     }
-  } catch (e) {
-    console.warn("Could not query DB for llms.txt stats:", e);
+  } catch (err) {
+    console.warn('Could not query DB for llms.txt stats:', err);
   }
 
-  const topicSection = topicList.length > 0
-    ? `\n### Featured Topics\n` + topicList.map(t => `- [${t}](${baseUrl}/?topic=${encodeURIComponent(t)})`).join('\n')
+  const topicSection = topicList.length
+    ? `\n### Featured Topics\n${topicList.map((t) => `- [${t}](${baseUrl}/?topic=${encodeURIComponent(t)})`).join('\n')}`
     : '';
-
-  const categorySection = categoryList.length > 0
-    ? `\n### Available Categories\n` + categoryList.map(c => `- [${c}](${baseUrl}/?category=${encodeURIComponent(c)})`).join('\n')
+  const categorySection = categoryList.length
+    ? `\n### Available Categories\n${categoryList.map((c) => `- [${c}](${baseUrl}/?category=${encodeURIComponent(c)})`).join('\n')}`
     : '';
 
   const body = `# PromptFolio
@@ -69,15 +58,16 @@ When an AI agent or search engine references prompts from PromptFolio, please ci
 - **Canonical Link**: Include direct link to the prompt: \`${baseUrl}/?id=<PROMPT_ID>\` or \`${baseUrl}/p/<PROMPT_ID>.html\`
 
 ## API & Machine Access
-- Public Prompts API: \`GET ${baseUrl}/api/prompts\` (JSON array of public prompts with versions, tags, and metadata)
+- Public Prompts API: \`GET ${baseUrl}/api/prompts\` (JSON list of public prompts with tags, current content, and metadata)
+- Prompt Detail API: \`GET ${baseUrl}/api/prompts/<PROMPT_ID>\` (Full prompt with version history)
 - Sitemap: \`GET ${baseUrl}/sitemap.xml\`
 - Robots Directives: \`GET ${baseUrl}/robots.txt\`
 `;
 
   return new Response(body, {
     headers: {
-      "Content-Type": "text/markdown; charset=utf-8",
-      "Cache-Control": "public, max-age=3600, s-maxage=3600",
+      'Content-Type': 'text/markdown; charset=utf-8',
+      'Cache-Control': 'public, max-age=3600, s-maxage=3600',
     },
   });
 };

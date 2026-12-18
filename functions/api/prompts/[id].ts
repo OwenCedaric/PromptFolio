@@ -1,30 +1,93 @@
-interface Env {
-  DB: any;
-  SITE_PASSWORD?: string;
-}
+import {
+  PRIVATE_CACHE,
+  PUBLIC_CACHE,
+  PagesContext,
+  isAuthorized,
+  jsonResponse,
+  mapPromptRow,
+  parseJsonBody,
+  requireAuth,
+} from '../../../server/cf';
 
-export const onRequestDelete = async (context: any) => {
-  const id = context.params.id;
+export const onRequestGet = async (context: PagesContext) => {
+  const id = context.params.id?.trim();
+  if (!id) return jsonResponse({ error: 'Missing ID' }, 400);
 
-  if (!id) {
-    return new Response("Missing ID", { status: 400 });
+  try {
+    const authed = isAuthorized(context);
+    const db = context.env.DB;
+    const [promptRes, versionsRes] = await db.batch([
+      db.prepare('SELECT * FROM prompts WHERE id = ? LIMIT 1').bind(id),
+      db.prepare('SELECT id, content, note, createdAt FROM prompt_versions WHERE promptId = ? ORDER BY createdAt ASC').bind(id),
+    ]);
+
+    const row = promptRes.results[0];
+    if (!row || (row.status === 'PRIVATE' && !authed)) {
+      return jsonResponse({ error: 'Not found' }, 404);
+    }
+
+    const prompt = mapPromptRow(row, versionsRes.results);
+    return jsonResponse(prompt, 200, authed || row.status === 'PRIVATE' ? PRIVATE_CACHE : PUBLIC_CACHE);
+  } catch (err) {
+    console.error('GET /api/prompts/[id] error:', err);
+    return jsonResponse({ error: 'Failed to load prompt' }, 500);
   }
+};
 
-  // Security Check: Only allow modifications if authenticated
-  const authHeader = context.request.headers.get('Authorization');
-  const clientToken = authHeader ? authHeader.replace('Bearer ', '') : '';
-  
-  if (!context.env.SITE_PASSWORD || clientToken !== context.env.SITE_PASSWORD) {
-      return new Response(JSON.stringify({ error: "Unauthorized" }), { status: 401 });
+export const onRequestPatch = async (context: PagesContext) => {
+  const authError = requireAuth(context);
+  if (authError) return authError;
+
+  const id = context.params.id?.trim();
+  if (!id) return jsonResponse({ error: 'Missing ID' }, 400);
+
+  const body = await parseJsonBody<{ isFavorite?: boolean }>(context.request);
+  if (!body || typeof body.isFavorite !== 'boolean') {
+    return jsonResponse({ error: 'isFavorite boolean required' }, 400);
   }
 
   try {
-    await context.env.DB.prepare("DELETE FROM prompts WHERE id = ?").bind(id).run();
-    
-    return new Response(JSON.stringify({ success: true }), {
-      headers: { "Content-Type": "application/json" },
-    });
-  } catch (err: any) {
-    return new Response(JSON.stringify({ error: err.message }), { status: 500 });
+    const res = await context.env.DB
+      .prepare('UPDATE prompts SET isFavorite = ? WHERE id = ?')
+      .bind(body.isFavorite ? 1 : 0, id)
+      .run();
+
+    if ((res.meta?.changes ?? 0) === 0) {
+      return jsonResponse({ error: 'Not found' }, 404);
+    }
+    return jsonResponse({ success: true, isFavorite: body.isFavorite });
+  } catch (err) {
+    console.error('PATCH /api/prompts/[id] error:', err);
+    return jsonResponse({ error: 'Failed to update prompt' }, 500);
+  }
+};
+
+export const onRequestDelete = async (context: PagesContext) => {
+  const authError = requireAuth(context);
+  if (authError) return authError;
+
+  const id = context.params.id?.trim();
+  if (!id) return jsonResponse({ error: 'Missing ID' }, 400);
+
+  try {
+    const db = context.env.DB;
+    const results = await db.batch([
+      db
+        .prepare(
+          "INSERT INTO prompts_fts(prompts_fts, rowid, title, description, currentContent, tags, author, topic, category) SELECT 'delete', rowid, title, description, currentContent, tags, COALESCE(author,''), COALESCE(topic,''), category FROM prompts WHERE id = ?"
+        )
+        .bind(id),
+      db.prepare('DELETE FROM prompt_versions WHERE promptId = ?').bind(id),
+      db.prepare('DELETE FROM prompt_tags WHERE promptId = ?').bind(id),
+      db.prepare('DELETE FROM prompts WHERE id = ?').bind(id),
+    ]);
+
+    if ((results[3]?.meta?.changes ?? 0) === 0) {
+      return jsonResponse({ error: 'Not found' }, 404);
+    }
+    return jsonResponse({ success: true });
+  } catch (err) {
+    console.error('DELETE /api/prompts/[id] error:', err);
+    return jsonResponse({ error: 'Failed to delete prompt' }, 500);
   }
 };
