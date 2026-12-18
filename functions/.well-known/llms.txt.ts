@@ -1,2 +1,1 @@
-import { onRequestGet } from '../llms.txt';
-export { onRequestGet };
+export { onRequestGet } from '../../server/llms';
